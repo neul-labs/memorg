@@ -1,5 +1,7 @@
 """Memorg: Hierarchical Context Management System for LLMs."""
 
+import importlib.metadata as _metadata
+
 from .main import MemorgSystem
 from .models import Session, Conversation, Topic, Exchange, Entity
 from .context_store import ContextStore
@@ -20,4 +22,7 @@ __all__ = [
     "ContextWindowOptimizer"
 ]
 
-__version__ = "0.1.0"
+try:
+    __version__ = _metadata.version("memorg")
+except _metadata.PackageNotFoundError:  # not installed, e.g. running from a source checkout
+    __version__ = "0.0.0"
