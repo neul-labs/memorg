@@ -32,6 +32,10 @@ numpy = "^2.2.6"
 usearch = "^2.17.7"
 python-dotenv = "^1.1.0"
 fastmcp = "^0.1.0"
+llama-index-core = { version = ">=0.14,<0.15", optional = true }
+
+[tool.poetry.extras]
+llama-index = ["llama-index-core"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"

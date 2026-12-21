@@ -8,6 +8,7 @@ and this project follows the [versioning policy](#versioning) below.
 ## [Unreleased]
 
 ### Added
+- LlamaIndex: `MemorgMemoryBlock`, a long-term memory block for `llama_index.core.memory.Memory` backed by memorg, scoped per session (`pip install "memorg[llama-index]"`) (#32).
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded
   documentation site (`documentation/`, MkDocs), with a link to the
   public roadmap board from CONTRIBUTING.

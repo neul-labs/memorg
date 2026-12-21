@@ -6,7 +6,7 @@ from openai import AsyncOpenAI
 
 from memorg.models import (
     Session, Conversation, Topic, Exchange,
-    Entity, EntityType, SearchScope, SearchResult
+    Entity, EntityType, SearchScope, SearchResult, Message, ParsedContent
 )
 from memorg.context_store import ContextStore, StorageAdapter, VectorStore
 from memorg.context_manager import (
@@ -166,26 +166,60 @@ class MemorgSystem:
             logger.error("Failed to add exchange: %s", str(e), exc_info=True)
             raise
 
+    async def _session_exchanges(self, session_ids: List[str]) -> List[Exchange]:
+        """Resolve parent links before ranking so other sessions cannot crowd out matches."""
+        storage = self.context_store.storage
+        exchanges = []
+        for session_id in dict.fromkeys(session_ids):
+            session = await storage.read("sessions", session_id)
+            if not session:
+                continue
+            # Parents contain snapshots taken when children were created.
+            # Follow their IDs to get the current conversations and topics.
+            for ref in session["conversations"]:
+                conversation = await storage.read("conversations", ref["id"])
+                if not conversation:
+                    continue
+                for topic_ref in conversation["topics"]:
+                    topic = await storage.read("topics", topic_ref["id"])
+                    if not topic:
+                        continue
+                    for data in topic["exchanges"]:
+                        exchange = Exchange(**data)
+                        for field in ("user_message", "system_message"):
+                            message = Message(**data[field])
+                            message.parsed_content = ParsedContent(**message.parsed_content)
+                            setattr(exchange, field, message)
+                        exchange.created_at = datetime.fromisoformat(data["created_at"])
+                        exchange.updated_at = datetime.fromisoformat(data["updated_at"])
+                        exchanges.append(exchange)
+        return exchanges
+
     async def search_context(
         self,
         query: str,
         scope: SearchScope = SearchScope.ALL,
-        max_results: int = 10
+        max_results: int = 10,
+        session_ids: Optional[List[str]] = None,
     ) -> list:
         """
         Searches the context using both semantic and keyword-based approaches.
-        Combines vector search with traditional keyword search for comprehensive results.
+        Pass session_ids to rank only exchanges from those sessions. An empty list
+        selects nothing. Omit it for global vector and keyword search.
         """
-        logger.info("Searching context with query='%s', scope=%s, max_results=%d", 
-                   query, scope, max_results)
+        if max_results <= 0 or session_ids == []:
+            return []
+        logger.info("Searching context with scope=%s, max_results=%d", scope, max_results)
         try:
             # Process the query for both semantic and keyword search
             processed_query = await self.retrieval_system.process_query(query, {})
-            logger.debug("Query processed: %s", processed_query)
+            logger.debug("Query processed")
             
             # Get items based on scope
             items = []
-            if scope == SearchScope.ALL:
+            if session_ids is not None:
+                items = await self._session_exchanges(session_ids)
+            elif scope == SearchScope.ALL:
                 # First try semantic search using vector store
                 if processed_query.semantic_embedding:
                     vector_results = await self.context_store.vector_store.search_nearest(
@@ -219,13 +253,11 @@ class MemorgSystem:
                 items,
                 processed_query,
                 {},
-                max_results
+                max_results,
+                items_per_page=max(1, max_results),
             )
             logger.info("Search completed with %d results", len(ranked_results["results"]))
-            
-            print(ranked_results["results"])
-
-            return ranked_results["results"]
+            return ranked_results["results"][:max_results]
         except Exception as e:
             logger.error("Search failed: %s", str(e), exc_info=True)
             raise

@@ -194,3 +194,28 @@ except Exception as exc:
 3. **Tag memory items consistently** — lowercase, hyphenated, project-scoped.
 4. **Check `get_memory_usage` periodically** — large `vector_count` values are the first sign of growth.
 5. **Optimize before prompting** — call `optimize_context` (or `optimize_memory_context`) when feeding context to your own LLM call.
+
+## LlamaIndex long-term memory
+
+From a checkout, run `poetry install --extras llama-index` and
+`poetry run python examples/llama_index_memory.py`. The example uses a temporary
+database and a fake client to demonstrate a buffer flush without an API key.
+
+For a real agent, use a configured `MemorgSystem` and a stable, unique session ID
+from your application. Pass the memory to the agent when running it.
+
+```python
+from llama_index.core.agent.workflow import FunctionAgent
+from llama_index.core.memory import Memory
+from memorg.integrations.llama_index import MemorgMemoryBlock
+
+block = MemorgMemoryBlock(system=system, max_results=3)
+memory = Memory.from_defaults(session_id="alice", memory_blocks=[block])
+agent = FunctionAgent(tools=tools, llm=llm)
+response = await agent.run("Which tea do I like?", memory=memory)
+```
+
+Only complete user and assistant pairs that leave the short-term buffer are
+stored. The block searches that session's exchanges using the last three
+messages by default. Set `retrieval_context_window` to change this window or
+use `format_template` with `{content}` and `{score}` to customize the prompt.
