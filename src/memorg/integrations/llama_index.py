@@ -86,13 +86,24 @@ class MemorgMemoryBlock(BaseMemoryBlock[str]):
         results = await self.system.search_context(
             query, session_ids=[session_id], max_results=self.max_results
         )
-        parts = []
-        for result in sorted(results, key=lambda r: r.score, reverse=True):
-            exchange = result.entity
-            content = (f"User: {exchange.user_message.raw_content}\n"
-                       f"Assistant: {exchange.system_message.raw_content}")
-            parts.append(self.format_template.format(content=content, score=result.score))
-        return _Results(parts)
+        # Scoped search also returns keyword matches for parent records.
+        # Only inject complete exchanges, once per ID. USearch reports
+        # cosine distance (lower is better), so convert it to similarity.
+        matches = {}
+        for result in results:
+            item = result.entity
+            if "content" in item and item.get("metadata", {}).get("type") == "exchange":
+                content = item["content"].replace("\nSystem: ", "\nAssistant: ", 1)
+                matches[item["id"]] = (1.0 - item["score"], content)
+            elif "user_message" in item and "system_message" in item:
+                user = item["user_message"]["raw_content"]
+                answer = item["system_message"]["raw_content"]
+                matches.setdefault(item["id"], (result.score, f"User: {user}\nAssistant: {answer}"))
+        ranked = sorted(matches.values(), key=lambda pair: pair[0], reverse=True)
+        return _Results([
+            self.format_template.format(content=content, score=score)
+            for score, content in ranked[:self.max_results]
+        ])
 
     async def atruncate(self, content: str, tokens_to_truncate: int) -> Optional[str]:
         parts = content.parts.copy() if isinstance(content, _Results) else content.splitlines()

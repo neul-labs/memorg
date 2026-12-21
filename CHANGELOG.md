@@ -12,6 +12,9 @@ and this project follows the [versioning policy](#versioning) below.
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded
   documentation site (`documentation/`, MkDocs), with a link to the
   public roadmap board from CONTRIBUTING.
+- `MemorgSystem.search_context` takes optional `session_ids` and
+  `user_id` to limit results to those sessions and everything under
+  them. Unscoped calls behave as before.
 
 ### Changed
 - Importing `memorg` no longer configures logging, loads a `.env` file,
@@ -23,6 +26,8 @@ and this project follows the [versioning policy](#versioning) below.
   themselves.
 - `memorg.mcp.server.memorg_mcp` is now created on first access instead
   of at import time (#3, #8).
+- `search_context` no longer prints its results to stdout, and its INFO
+  log line no longer includes the query text.
 
 ### Fixed
 - Package now installs as `memorg` instead of a top-level `app`

@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Collection, Set
 import asyncio
 import logging
 from datetime import datetime
@@ -6,7 +6,7 @@ from openai import AsyncOpenAI
 
 from memorg.models import (
     Session, Conversation, Topic, Exchange,
-    Entity, EntityType, SearchScope, SearchResult, Message, ParsedContent
+    Entity, EntityType, SearchScope, SearchResult
 )
 from memorg.context_store import ContextStore, StorageAdapter, VectorStore
 from memorg.context_manager import (
@@ -166,69 +166,106 @@ class MemorgSystem:
             logger.error("Failed to add exchange: %s", str(e), exc_info=True)
             raise
 
-    async def _session_exchanges(self, session_ids: List[str]) -> List[Exchange]:
-        """Resolve parent links before ranking so other sessions cannot crowd out matches."""
+    async def _resolve_search_scope(
+        self,
+        session_ids: Optional[Collection[str]],
+        user_id: Optional[str],
+    ) -> Optional[Dict[str, Set[str]]]:
+        """
+        Collects the ids of the sessions, conversations, topics and exchanges
+        that a scoped search may return. Returns None when the search is not
+        scoped. Walks down from the sessions, so it also covers rows written
+        before scoping existed.
+        """
+        if session_ids is None and user_id is None:
+            return None
+
         storage = self.context_store.storage
-        exchanges = []
-        for session_id in dict.fromkeys(session_ids):
-            session = await storage.read("sessions", session_id)
-            if not session:
-                continue
-            # Parents contain snapshots taken when children were created.
-            # Follow their IDs to get the current conversations and topics.
-            for ref in session["conversations"]:
-                conversation = await storage.read("conversations", ref["id"])
-                if not conversation:
-                    continue
-                for topic_ref in conversation["topics"]:
-                    topic = await storage.read("topics", topic_ref["id"])
-                    if not topic:
-                        continue
-                    for data in topic["exchanges"]:
-                        exchange = Exchange(**data)
-                        for field in ("user_message", "system_message"):
-                            message = Message(**data[field])
-                            message.parsed_content = ParsedContent(**message.parsed_content)
-                            setattr(exchange, field, message)
-                        exchange.created_at = datetime.fromisoformat(data["created_at"])
-                        exchange.updated_at = datetime.fromisoformat(data["updated_at"])
-                        exchanges.append(exchange)
-        return exchanges
+        if isinstance(session_ids, str):
+            session_ids = [session_ids]
+
+        if user_id is not None:
+            sessions = await storage.query("sessions", {"user_id": user_id})
+            if session_ids is not None:
+                wanted = set(session_ids)
+                sessions = [s for s in sessions if s.get("id") in wanted]
+        else:
+            sessions = []
+            for session_id in set(session_ids):
+                data = await storage.read("sessions", session_id)
+                if data:
+                    sessions.append(data)
+
+        def child_ids(record: Optional[Dict[str, Any]], key: str) -> List[str]:
+            children = (record or {}).get(key) or []
+            return [c["id"] for c in children if isinstance(c, dict) and c.get("id")]
+
+        allowed: Dict[str, Set[str]] = {
+            "sessions": set(),
+            "conversations": set(),
+            "topics": set(),
+            "exchanges": set(),
+        }
+        for session in sessions:
+            allowed["sessions"].add(session["id"])
+            for conversation_id in child_ids(session, "conversations"):
+                allowed["conversations"].add(conversation_id)
+                conversation = await storage.read("conversations", conversation_id)
+                for topic_id in child_ids(conversation, "topics"):
+                    allowed["topics"].add(topic_id)
+                    topic = await storage.read("topics", topic_id)
+                    allowed["exchanges"].update(child_ids(topic, "exchanges"))
+        return allowed
 
     async def search_context(
         self,
         query: str,
         scope: SearchScope = SearchScope.ALL,
         max_results: int = 10,
-        session_ids: Optional[List[str]] = None,
+        session_ids: Optional[Collection[str]] = None,
+        user_id: Optional[str] = None,
     ) -> list:
         """
         Searches the context using both semantic and keyword-based approaches.
-        Pass session_ids to rank only exchanges from those sessions. An empty list
-        selects nothing. Omit it for global vector and keyword search.
+        Combines vector search with traditional keyword search for comprehensive results.
+
+        Pass ``session_ids`` and/or ``user_id`` to limit results to those
+        sessions (and their conversations, topics and exchanges). When both
+        are given, only sessions matching both are searched. Without either,
+        the whole store is searched, as before.
         """
-        if max_results <= 0 or session_ids == []:
-            return []
-        logger.info("Searching context with scope=%s, max_results=%d", scope, max_results)
+        logger.info("Searching context with scope=%s, max_results=%d, scoped=%s",
+                   scope, max_results, session_ids is not None or user_id is not None)
         try:
+            allowed = await self._resolve_search_scope(session_ids, user_id)
+            if allowed is not None and not allowed["sessions"]:
+                logger.debug("Scoped search matched no sessions")
+                return []
+
             # Process the query for both semantic and keyword search
             processed_query = await self.retrieval_system.process_query(query, {})
-            logger.debug("Query processed")
+            logger.debug("Query processed: %s", processed_query)
             
             # Get items based on scope
             items = []
-            if session_ids is not None:
-                items = await self._session_exchanges(session_ids)
-            elif scope == SearchScope.ALL:
+            if scope == SearchScope.ALL:
                 # First try semantic search using vector store
                 if processed_query.semantic_embedding:
-                    vector_results = await self.context_store.vector_store.search_nearest(
+                    vector_store = self.context_store.vector_store
+                    limit = max_results * 2  # Get more results to account for filtering
+                    if allowed is not None and hasattr(vector_store, "get_stats"):
+                        # Other users' vectors may be nearer, so look at all of them.
+                        stats = await vector_store.get_stats()
+                        limit = max(limit, int(stats.get("vector_count", 0)))
+                    vector_results = await vector_store.search_nearest(
                         processed_query.semantic_embedding,
-                        max_results * 2  # Get more results to account for filtering
+                        limit
                     )
                     
                     # Process vector search results
                     for result in vector_results:
+                        if allowed is not None and result["id"] not in allowed["exchanges"]:
+                            continue
                         items.append({
                             "id": result["id"],
                             "content": result["text_content"],
@@ -244,6 +281,11 @@ class MemorgSystem:
                             collection,
                             {"$text": {"$search": query}}
                         )
+                        if allowed is not None:
+                            collection_items = [
+                                item for item in collection_items
+                                if item.get("id") in allowed[collection]
+                            ]
                         items.extend(collection_items)
                         logger.debug("Retrieved %d items from collection %s", 
                                    len(collection_items), collection)
@@ -253,11 +295,11 @@ class MemorgSystem:
                 items,
                 processed_query,
                 {},
-                max_results,
-                items_per_page=max(1, max_results),
+                max_results
             )
             logger.info("Search completed with %d results", len(ranked_results["results"]))
-            return ranked_results["results"][:max_results]
+
+            return ranked_results["results"]
         except Exception as e:
             logger.error("Search failed: %s", str(e), exc_info=True)
             raise
