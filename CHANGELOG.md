@@ -41,8 +41,6 @@ and this project follows the [versioning policy](#versioning) below.
   of at import time (#3, #8).
 
 ### Fixed
-- `optimize_context` now returns text unchanged without a model call
-  when it already fits the token budget (#55).
 - Package now installs as `memorg` instead of a top-level `app`
   package, so `import memorg` works. The `memorg-mcp` command is now
   included in the published package. Sources are built from
@@ -53,6 +51,8 @@ and this project follows the [versioning policy](#versioning) below.
   so `pyproject.toml` is the single source of truth. When running from
   a source checkout that is not installed, it falls back to `"0.0.0"`
   (#5, #9).
+- `optimize_context` now returns text unchanged without a model call
+  when it already fits the token budget (#55).
 
 ## [0.1.2] - 2025-08-22
 
