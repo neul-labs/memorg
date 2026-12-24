@@ -24,6 +24,8 @@ async def build_system() -> MemorgSystem:
 
 `SQLiteStorageAdapter` initializes four tables (`sessions`, `conversations`, `topics`, `exchanges`) plus FTS5 mirrors and update triggers on first construction. `USearchVectorStore` creates or restores `memorg.usearch` next to the SQLite file.
 
+For a complete runnable walkthrough covering sessions, conversations, search, and generic memory items (configured via environment variables through `memorg._runtime.make_system`), see [`examples/quick_tour.py`](https://github.com/neul-labs/memorg/blob/main/examples/quick_tour.py).
+
 ## Using another model provider
 
 memorg needs two things from a model: embeddings and chat completions.

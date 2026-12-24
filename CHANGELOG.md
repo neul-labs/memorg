@@ -30,6 +30,9 @@ and this project follows the [versioning policy](#versioning) below.
   `vacuum()` on the SQLite storage adapter and vector store (#37).
 
 ### Changed
+- Moved the demo `main()` entrypoint out of `memorg.main` into
+  `examples/quick_tour.py`, using `memorg._runtime.make_system()` so
+  `src/memorg/main.py` contains library code only (#67).
 - Importing `memorg` no longer configures logging, loads a `.env` file,
   or creates `memorg.log` in the working directory (#3, #8). This setup
   now happens in the entry points (`memorg`, `memorg-mcp`, and running
