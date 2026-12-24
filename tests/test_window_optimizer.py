@@ -95,29 +95,39 @@ class TestContextWindowOptimizer:
         assert context_optimizer.token_optimization_strategy is not None
     
     @pytest.mark.asyncio
-    async def test_optimize_context(self, context_optimizer, mock_openai_client):
-        """Test optimizing context."""
-        # Mock OpenAI responses
-        mock_summarization_response = Mock()
-        mock_summarization_response.choices = [Mock()]
-        mock_summarization_response.choices[0].message.content = "Summarized content"
-        mock_openai_client.chat.completions.create.return_value = mock_summarization_response
-        
-        mock_optimization_response = Mock()
-        mock_optimization_response.choices = [Mock()]
-        mock_optimization_response.choices[0].message.content = "Optimized content"
-        mock_openai_client.chat.completions.create.return_value = mock_optimization_response
-        
-        # Create test content and entities
-        content = "Test content to optimize"
+    @pytest.mark.parametrize("spare_tokens", [0, 100])
+    async def test_context_within_budget_skips_summary(
+        self, context_optimizer, mock_openai_client, spare_tokens
+    ):
+        response = Mock()
+        response.choices = [Mock()]
+        response.choices[0].message.content = "Summary"
+        mock_openai_client.chat.completions.create.return_value = response
+        content = "Keep this text exactly as written.\n"
         entities = [Entity("test", EntityType.PERSON, 0.8, {})]
-        
-        # Optimize the context
-        result = await context_optimizer.optimize_context(content, entities, max_tokens=1000)
-        
-        # Check the result
-        assert isinstance(result, OptimizedContext)
-    
+        encoding = context_optimizer.token_optimization_strategy.encoding
+        count = len(encoding.encode(content))
+
+        result = await context_optimizer.optimize_context(content, entities, count + spare_tokens)
+
+        mock_openai_client.chat.completions.create.assert_not_called()
+        assert result.content == content
+        assert result.token_count == count
+        assert result.preserved_entities == entities
+        assert result.metadata == {"optimization_level": 1.0, "summarized": False}
+
+    @pytest.mark.asyncio
+    async def test_context_over_budget_still_summarizes(self, context_optimizer, mock_openai_client):
+        response = Mock()
+        response.choices = [Mock()]
+        response.choices[0].message.content = "Short summary"
+        mock_openai_client.chat.completions.create.return_value = response
+
+        result = await context_optimizer.optimize_context("Long content " * 50, [], max_tokens=10)
+
+        mock_openai_client.chat.completions.create.assert_awaited_once()
+        assert result.content == "Short summary"
+
     def test_create_prompt_template(self, context_optimizer):
         """Test creating a prompt template."""
         # Create a test context
