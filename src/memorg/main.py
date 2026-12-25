@@ -1,5 +1,4 @@
 from typing import Dict, Any, Optional, List
-import asyncio
 import logging
 from datetime import datetime
 from openai import AsyncOpenAI
@@ -23,8 +22,6 @@ from memorg.window_optimizer import (
     TokenOptimizer
 )
 from memorg.retention import RetentionManager, RetentionPolicy, ErasureReport
-from memorg.storage.sqlite_storage import SQLiteStorageAdapter
-from memorg.vector_store.usearch_vector_store import USearchVectorStore
 from memorg.model_config import DEFAULT_CHAT_MODEL, DEFAULT_EMBEDDING_MODEL, encoding_for_model
 
 # Import new memory components
@@ -492,87 +489,3 @@ class MemorgSystem:
             items=items,
             max_tokens=max_tokens
         )
-
-# Example usage demonstrating the system's capabilities
-async def main():
-    logger.info("Starting MemorgSystem application")
-    try:
-        # Initialize storage with SQLite
-        storage = SQLiteStorageAdapter("memorg.db")
-        logger.info("Storage adapter initialized")
-
-        # Initialize the complete system
-        client = AsyncOpenAI(api_key="your-api-key")
-        system = MemorgSystem(
-            storage=SQLiteStorageAdapter("memorg.db"),
-            vector_store=USearchVectorStore("memorg.db"),
-            openai_client=client
-        )
-        logger.info("MemorgSystem initialized")
-        
-        # Demonstrate session creation
-        session = await system.create_session("user123", {"max_tokens": 4096})
-        logger.info("Created session: %s", session.id)
-        
-        # Demonstrate conversation creation
-        conversation = await system.start_conversation(session.id)
-        logger.info("Started conversation: %s", conversation.id)
-        
-        # Demonstrate topic creation
-        topic = await system.context_store.create_topic(conversation.id, "Initial Discussion")
-        logger.info("Created topic: %s", topic.id)
-        
-        # Demonstrate adding an exchange
-        exchange = await system.add_exchange(
-            topic.id,
-            "Hello, how can you help me?",
-            "I'm here to assist you with any questions or tasks you have."
-        )
-        logger.info("Added exchange: %s", exchange.id)
-        
-        # Demonstrate context search
-        results = await system.search_context("help")
-        logger.info("Search results count: %d", len(results))
-
-        # Demonstrate memory usage tracking
-        memory_usage = await system.get_memory_usage()
-        logger.info("Memory usage: %s", memory_usage)
-        
-        # Demonstrate new generic memory capabilities
-        logger.info("Demonstrating new generic memory capabilities")
-        
-        # Create a custom memory item
-        document_item = await system.create_memory_item(
-            content="This is a research document about AI advancements.",
-            item_type="document",
-            parent_id=topic.id,
-            metadata={"author": "Research Team", "category": "AI"},
-            tags=["research", "AI", "document"]
-        )
-        logger.info("Created document item: %s", document_item.id)
-        
-        # Search using the new memory system
-        memory_results = await system.search_memory(
-            query="AI research",
-            item_types=["document"],
-            tags=["research"],
-            limit=5
-        )
-        logger.info("Memory search results count: %d", len(memory_results))
-        
-        logger.info("Application completed successfully")
-    except Exception as e:
-        logger.error("Application failed: %s", str(e), exc_info=True)
-        raise
-
-# Entry point for the application
-if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.FileHandler('memorg.log'),
-            logging.StreamHandler()
-        ]
-    )
-    asyncio.run(main())
