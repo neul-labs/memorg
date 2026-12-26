@@ -26,6 +26,8 @@ class SQLiteStorageAdapter(StorageAdapter):
     def _init_db(self):
         """Initialize the SQLite database with necessary tables."""
         with sqlite3.connect(self.db_path) as conn:
+            # Keep schema changes and the legacy-index backfill atomic.
+            conn.execute("BEGIN IMMEDIATE")
             # Create main tables
             for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
                 conn.execute(f"""
@@ -37,45 +39,54 @@ class SQLiteStorageAdapter(StorageAdapter):
                     )
                 """)
                 
-                # Create FTS5 virtual tables for full-text search
-                conn.execute(f"""
-                    CREATE VIRTUAL TABLE IF NOT EXISTS {collection}_fts 
-                    USING fts5(
-                        id,
-                        content,
-                        data
-                    )
-                """)
-                
-                # Create triggers to keep FTS tables in sync
-                conn.execute(f"""
-                    CREATE TRIGGER IF NOT EXISTS {collection}_ai AFTER INSERT ON {collection}
-                    BEGIN
-                        INSERT INTO {collection}_fts(id, content, data)
-                        VALUES (
-                            new.id,
-                            json_extract(new.data, '$.content'),
-                            new.data
-                        );
-                    END;
-                """)
-                
-                conn.execute(f"""
-                    CREATE TRIGGER IF NOT EXISTS {collection}_ad AFTER DELETE ON {collection}
-                    BEGIN
-                        DELETE FROM {collection}_fts WHERE id = old.id;
-                    END;
-                """)
-                
-                conn.execute(f"""
-                    CREATE TRIGGER IF NOT EXISTS {collection}_au AFTER UPDATE ON {collection}
-                    BEGIN
-                        UPDATE {collection}_fts 
-                        SET content = json_extract(new.data, '$.content'),
-                            data = new.data
-                        WHERE id = old.id;
-                    END;
-                """)
+                self._init_search_index(conn, collection)
+
+    @staticmethod
+    def _init_search_index(conn: sqlite3.Connection, collection: str) -> None:
+        """Backfill indexes from source rows once; store only searchable text and a lookup ID."""
+        index = f"{collection}_fts"
+        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({index})")}
+        if columns == {"id", "content"}:
+            return
+
+        # Version 0.2.0 indexes the serialized record (including metadata and embeddings).
+        # Its triggers would still insert a third column into the replacement table.
+        if columns:
+            for event in ("ai", "ad", "au"):
+                conn.execute(f"DROP TRIGGER IF EXISTS {collection}_{event}")
+            conn.execute(f"DROP TABLE {index}")
+
+        fields = ["content"]
+        if collection == "exchanges":
+            fields += ["user_message.raw_content", "system_message.raw_content"]
+        elif collection in ("conversations", "topics"):
+            fields += ["title", "summary"]
+
+        def searchable_text(data: str) -> str:
+            return " || ' ' || ".join(
+                f"coalesce(json_extract({data}, '$.{field}'), '')" for field in fields
+            )
+
+        conn.execute(f"CREATE VIRTUAL TABLE {index} USING fts5(id UNINDEXED, content)")
+        conn.execute(f"INSERT INTO {index} SELECT id, {searchable_text('data')} FROM {collection}")
+        conn.execute(f"""
+            CREATE TRIGGER {collection}_ai AFTER INSERT ON {collection}
+            BEGIN
+                INSERT INTO {index} (id, content) VALUES (new.id, {searchable_text('new.data')});
+            END
+        """)
+        conn.execute(f"""
+            CREATE TRIGGER {collection}_au AFTER UPDATE ON {collection}
+            BEGIN
+                UPDATE {index} SET id = new.id, content = {searchable_text('new.data')} WHERE id = old.id;
+            END
+        """)
+        conn.execute(f"""
+            CREATE TRIGGER {collection}_ad AFTER DELETE ON {collection}
+            BEGIN
+                DELETE FROM {index} WHERE id = old.id;
+            END
+        """)
 
     async def write(self, collection: str, id: str, data: Any) -> None:
         """Write data to the specified collection."""
@@ -131,7 +142,8 @@ class SQLiteStorageAdapter(StorageAdapter):
                 
                 async with db.execute(
                     f"""
-                    SELECT data FROM {collection}_fts 
+                    SELECT {collection}.data FROM {collection}_fts
+                    JOIN {collection} ON {collection}.id = {collection}_fts.id
                     WHERE {collection}_fts MATCH ?
                     ORDER BY rank
                     """,

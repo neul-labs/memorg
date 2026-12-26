@@ -22,7 +22,13 @@ async def build_system() -> MemorgSystem:
     )
 ```
 
-`SQLiteStorageAdapter` initializes four tables (`sessions`, `conversations`, `topics`, `exchanges`) plus FTS5 mirrors and update triggers on first construction. `USearchVectorStore` creates or restores `memorg.usearch` next to the SQLite file.
+The SQLite adapter stores sessions, conversations, topics, exchanges and custom memory.
+Full-text search indexes generic memory content, user and system message text for exchanges,
+and titles and summaries for topics and conversations. It does not search record IDs,
+metadata or embedding vectors. On first open after upgrading from the old index format,
+the adapter rebuilds the search indexes from the stored records in one transaction;
+allow time for this on large databases. USearch's separate vector index is unchanged.
+
 
 ## Using another model provider
 

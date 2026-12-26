@@ -30,6 +30,8 @@ and this project follows the [versioning policy](#versioning) below.
   `vacuum()` on the SQLite storage adapter and vector store (#37).
 
 ### Changed
+- Existing SQLite full-text indexes are rebuilt from stored rows on the first
+  open after upgrade; source records and IDs are preserved (#53).
 - Importing `memorg` no longer configures logging, loads a `.env` file,
   or creates `memorg.log` in the working directory (#3, #8). This setup
   now happens in the entry points (`memorg`, `memorg-mcp`, and running
@@ -41,6 +43,8 @@ and this project follows the [versioning policy](#versioning) below.
   of at import time (#3, #8).
 
 ### Fixed
+- Full-text search matches message text, memory content, topic and conversation
+  titles and summaries, not internal IDs, JSON keys or embedding values (#53).
 - `search_context` results are ranked by relevance again: the scorer
   now reads the dicts it is given (vector-hit distance, and stored
   JSON `embedding` / `created_at` / `importance_score`) instead of
