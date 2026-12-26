@@ -1,3 +1,4 @@
+import json
 import pytest
 import asyncio
 import os
@@ -135,3 +136,88 @@ class TestSQLiteStorage:
 
         assert stats == {"active_items": 0, "compressed_items": 0}
         assert "Error getting storage stats" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_text_search_indexes_message_fields_not_metadata(self, storage_adapter):
+        adapter = storage_adapter
+        exchange = {
+            "user_message": {"raw_content": "a kangaroo"},
+            "system_message": {"raw_content": "in Australia"},
+            "importance_score": 0, "embedding": [0.429, 0.195],
+        }
+        await adapter.write("exchanges", "privateidentifier", exchange)
+
+        async def search(term):
+            return await adapter.query("exchanges", {"$text": {"$search": term}})
+
+        assert await search("kangaroo") == [exchange]
+        assert await search("Australia") == [exchange]
+        for excluded in ("user_message", "importance_score", "0", "429", "privateidentifier"):
+            assert await search(excluded) == []
+
+        revised = {"system_message": {"raw_content": "wombat"}}
+        await adapter.write("exchanges", "privateidentifier", revised)
+        assert await search("kangaroo") == []
+        assert await search("wombat") == [revised]
+        await adapter.delete("exchanges", "privateidentifier")
+        assert await search("wombat") == []
+
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("collection", ["sessions", "conversations", "topics", "exchanges", "custom_memory"])
+    async def test_generic_memory_text_search(self, storage_adapter, collection):
+        data = {"content": "platypus", "metadata": {"secretword": "ignored"}}
+        await storage_adapter.write(collection, "example", data)
+        assert await storage_adapter.query(collection, {"$text": {"$search": "platypus"}}) == [data]
+        assert await storage_adapter.query(collection, {"$text": {"$search": "secretword"}}) == []
+
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("collection", ["conversations", "topics"])
+    async def test_titles_and_summaries_are_searchable(self, storage_adapter, collection):
+        data = {"title": "Woodlands", "summary": "Habitats", "embedding": [4287]}
+        await storage_adapter.write(collection, "example", data)
+        for term in ("Woodlands", "Habitats"):
+            assert await storage_adapter.query(collection, {"$text": {"$search": term}}) == [data]
+        assert await storage_adapter.query(collection, {"$text": {"$search": "4287"}}) == []
+
+
+    @pytest.mark.asyncio
+    async def test_migrate_legacy_full_text_index_once(self, temp_db_path):
+        data = {"user_message": {"raw_content": "kangaroo"}, "embedding": [4287]}
+        with sqlite3.connect(temp_db_path) as db:
+            db.executescript("""
+                CREATE TABLE exchanges (id TEXT PRIMARY KEY, data TEXT, created_at TIMESTAMP, updated_at TIMESTAMP);
+                CREATE VIRTUAL TABLE exchanges_fts USING fts5(id, content, data);
+                CREATE TRIGGER exchanges_ai AFTER INSERT ON exchanges BEGIN
+                    INSERT INTO exchanges_fts VALUES (new.id, json_extract(new.data, '$.content'), new.data);
+                END;
+                CREATE TRIGGER exchanges_au AFTER UPDATE ON exchanges BEGIN
+                    UPDATE exchanges_fts SET content=json_extract(new.data, '$.content'), data=new.data WHERE id=old.id;
+                END;
+                CREATE TRIGGER exchanges_ad AFTER DELETE ON exchanges BEGIN
+                    DELETE FROM exchanges_fts WHERE id=old.id;
+                END;
+            """)
+            db.execute("INSERT INTO exchanges (id, data) VALUES (?, ?)", ("saved", json.dumps(data)))
+            assert db.execute("SELECT count(*) FROM exchanges_fts WHERE exchanges_fts MATCH '4287'").fetchone() == (1,)
+
+        adapter = SQLiteStorageAdapter(temp_db_path)
+        assert await adapter.read("exchanges", "saved") == data
+        assert await adapter.query("exchanges", {"$text": {"$search": "kangaroo"}}) == [data]
+        assert await adapter.query("exchanges", {"$text": {"$search": "4287"}}) == []
+        with sqlite3.connect(temp_db_path) as db:
+            version = db.execute("PRAGMA schema_version").fetchone()
+        adapter = SQLiteStorageAdapter(temp_db_path)
+        with sqlite3.connect(temp_db_path) as db:
+            assert db.execute("PRAGMA schema_version").fetchone() == version
+
+        await adapter.write("exchanges", "saved", {"system_message": {"raw_content": "koala"}})
+        assert await adapter.query("exchanges", {"$text": {"$search": "kangaroo"}}) == []
+        assert len(await adapter.query("exchanges", {"$text": {"$search": "koala"}})) == 1
+
+    def test_migrated_index_reopens_while_another_connection_is_writing(self, temp_db_path):
+        SQLiteStorageAdapter(temp_db_path)
+        with sqlite3.connect(temp_db_path) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            SQLiteStorageAdapter(temp_db_path)
