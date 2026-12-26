@@ -41,6 +41,8 @@ and this project follows the [versioning policy](#versioning) below.
   of at import time (#3, #8).
 
 ### Fixed
+- Newly stored document, entity and custom memory items with embeddings
+  are now indexed for semantic search, even without shared query keywords (#46).
 - `search_context` results are ranked by relevance again: the scorer
   now reads the dicts it is given (vector-hit distance, and stored
   JSON `embedding` / `created_at` / `importance_score`) instead of

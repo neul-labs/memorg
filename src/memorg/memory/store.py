@@ -114,6 +114,17 @@ class HierarchicalMemoryStore(MemoryStore):
                 "parent_id": item.parent_id,
                 "tags": item.tags
             })
+
+            if item.embedding:
+                await self.vector_store.add_vector(
+                    item.id,
+                    item.embedding,
+                    metadata={
+                        "text_content": item.content,
+                        "type": item.type.value,
+                        "parent_id": item.parent_id
+                    }
+                )
         
         # Update parent relationship if needed
         if item.parent_id:

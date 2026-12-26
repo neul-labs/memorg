@@ -83,6 +83,8 @@ async def test_forget_conversation_removes_it_from_every_store(system):
     assert "zebra-7781" in _all_db_text(system)
     assert b"zebra-7781" in _file_bytes(db_path)
     assert _vector_bytes(gone_exchange.embedding) in _file_bytes(vector_store.index_path)
+    assert _vector_rows(system, gone_note.id) == 1
+    assert _vector_bytes(gone_note.embedding) in _file_bytes(vector_store.index_path)
 
     report = await system.forget_conversation(gone.id)
 
@@ -90,7 +92,7 @@ async def test_forget_conversation_removes_it_from_every_store(system):
     assert report.deleted["topics"] == [gone_topic.id]
     assert report.deleted["exchanges"] == [gone_exchange.id]
     assert report.deleted["custom_memory"] == [gone_note.id]
-    assert report.vectors_removed == 1
+    assert report.vectors_removed == 2
 
     # SQLite: no row in any table (including FTS and embedded copies in the
     # session row) mentions the erased text, and the file itself does not
@@ -110,15 +112,20 @@ async def test_forget_conversation_removes_it_from_every_store(system):
     # Vector store: metadata row gone, vector gone from the index file, and
     # search no longer returns it.
     assert _vector_rows(system, gone_exchange.id) == 0
+    assert _vector_rows(system, gone_note.id) == 0
+    assert _vector_bytes(gone_note.embedding) not in _file_bytes(vector_store.index_path)
     assert _vector_bytes(gone_exchange.embedding) not in _file_bytes(vector_store.index_path)
     hits = await vector_store.search_nearest(gone_exchange.embedding, 10)
     assert gone_exchange.id not in [h["id"] for h in hits]
+    note_hits = await vector_store.search_nearest(gone_note.embedding, 10)
+    assert gone_note.id not in [h["id"] for h in note_hits]
     results = await system.search_context("zebra-7781")
     assert all("zebra-7781" not in str(r) for r in results)
 
     # The other conversation is untouched.
     assert "otter-1203" in _all_db_text(system)
     assert _vector_rows(system, kept_exchange.id) == 1
+    assert _vector_rows(system, kept_note.id) == 1
     assert await system.context_store.storage.read("custom_memory", kept_note.id) is not None
 
 
@@ -133,7 +140,7 @@ async def test_forget_user_removes_only_that_users_sessions(system):
     report = await system.forget_user("alice")
 
     assert sorted(report.deleted["sessions"]) == sorted([a1.id, a2.id])
-    assert report.vectors_removed == 2
+    assert report.vectors_removed == 4
     text = _all_db_text(system)
     assert "heron-552" not in text
     assert b"heron-552" not in _file_bytes(system.context_store.storage.db_path)
