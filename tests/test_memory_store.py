@@ -9,6 +9,7 @@ import pytest
 from memorg.memory.core import MemoryItem, MemoryQuery, MemoryScope, MemoryType
 from memorg.memory.store import HierarchicalMemoryStore
 from memorg.storage.sqlite_storage import SQLiteStorageAdapter
+from memorg.vector_store.usearch_vector_store import USearchVectorStore
 
 _NOW = datetime(2026, 1, 2, 3, 4, 5)
 
@@ -61,6 +62,44 @@ async def test_exchange_with_embedding_is_added_to_vector_store(store):
         "ex-1", [0.1, 0.2],
         metadata={"text_content": "hi", "type": "exchange", "parent_id": "t-1"},
     )
+
+
+@pytest.mark.parametrize("item_type", [MemoryType.DOCUMENT, MemoryType.ENTITY, MemoryType.CUSTOM])
+async def test_custom_memory_is_indexed_for_semantic_search(tmp_path, mock_openai_client, item_type):
+    db_path = str(tmp_path / "memorg.db")
+    vector_store = USearchVectorStore(db_path, vector_dim=2)
+    embedding = [0.1, 0.2]
+    mock_openai_client.embeddings.create.return_value = SimpleNamespace(
+        data=[SimpleNamespace(embedding=embedding)]
+    )
+    store = HierarchicalMemoryStore(
+        SQLiteStorageAdapter(db_path), vector_store, mock_openai_client
+    )
+    item = _item(
+        "memory-1", item_type, "quarterly budget review",
+        parent_id="parent-1", embedding=embedding,
+    )
+    await store.store(item)
+
+    hits = await vector_store.search_nearest(embedding, 10)
+    assert [hit["id"] for hit in hits] == [item.id]
+    assert hits[0]["metadata"] == {
+        "text_content": item.content, "type": item_type.value, "parent_id": item.parent_id,
+    }
+
+    # No shared keywords: this record must come from the vector index.
+    results = await store.search(MemoryQuery(text="financial planning", scope=MemoryScope.GLOBAL))
+    assert [(result.item.id, result.match_type) for result in results] == [(item.id, "semantic")]
+    assert results[0].item.type == item_type
+
+
+@pytest.mark.parametrize("embedding", [None, []])
+async def test_custom_memory_without_embedding_is_still_keyword_searchable(store, embedding):
+    await store.store(_item("doc-1", MemoryType.DOCUMENT, "budget review", embedding=embedding))
+    store.vector_store.add_vector.assert_not_awaited()
+
+    results = await store.search(MemoryQuery(text="budget", scope=MemoryScope.GLOBAL))
+    assert [(result.item.id, result.match_type) for result in results] == [("doc-1", "keyword")]
 
 
 async def test_update(store):
