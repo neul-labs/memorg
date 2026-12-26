@@ -215,3 +215,9 @@ class TestSQLiteStorage:
         await adapter.write("exchanges", "saved", {"system_message": {"raw_content": "koala"}})
         assert await adapter.query("exchanges", {"$text": {"$search": "kangaroo"}}) == []
         assert len(await adapter.query("exchanges", {"$text": {"$search": "koala"}})) == 1
+
+    def test_migrated_index_reopens_while_another_connection_is_writing(self, temp_db_path):
+        SQLiteStorageAdapter(temp_db_path)
+        with sqlite3.connect(temp_db_path) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            SQLiteStorageAdapter(temp_db_path)

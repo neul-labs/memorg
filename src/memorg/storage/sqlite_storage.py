@@ -25,11 +25,15 @@ class SQLiteStorageAdapter(StorageAdapter):
 
     def _init_db(self):
         """Initialize the SQLite database with necessary tables."""
+        collections = ("sessions", "conversations", "topics", "exchanges", "custom_memory")
         with sqlite3.connect(self.db_path) as conn:
+            # Reopening a migrated database must not compete with an active writer.
+            if all(self._index_columns(conn, collection) == {"id", "content"} for collection in collections):
+                return
             # Keep schema changes and the legacy-index backfill atomic.
             conn.execute("BEGIN IMMEDIATE")
             # Create main tables
-            for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
+            for collection in collections:
                 conn.execute(f"""
                     CREATE TABLE IF NOT EXISTS {collection} (
                         id TEXT PRIMARY KEY,
@@ -42,10 +46,13 @@ class SQLiteStorageAdapter(StorageAdapter):
                 self._init_search_index(conn, collection)
 
     @staticmethod
-    def _init_search_index(conn: sqlite3.Connection, collection: str) -> None:
+    def _index_columns(conn: sqlite3.Connection, collection: str) -> set[str]:
+        return {row[1] for row in conn.execute(f"PRAGMA table_info({collection}_fts)")}
+
+    def _init_search_index(self, conn: sqlite3.Connection, collection: str) -> None:
         """Backfill indexes from source rows once; store only searchable text and a lookup ID."""
         index = f"{collection}_fts"
-        columns = {row[1] for row in conn.execute(f"PRAGMA table_info({index})")}
+        columns = self._index_columns(conn, collection)
         if columns == {"id", "content"}:
             return
 
