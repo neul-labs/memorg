@@ -89,6 +89,51 @@ class MemorgMCP:
                 logger.error(f"Error adding exchange: {e}")
                 raise
         
+        @self.mcp.tool(
+            name="forget_conversation",
+            description="Permanently erase a conversation and its vectors",
+        )
+        async def forget_conversation(conversation_id: str) -> Dict[str, Any]:
+            if not self.system:
+                await self._get_system()
+            report = await self.system.forget_conversation(conversation_id)
+            return {
+                "deleted": report.deleted,
+                "total": report.total,
+                "vectors_removed": report.vectors_removed,
+                "parents_updated": report.parents_updated,
+            }
+
+        @self.mcp.tool(
+            name="forget_session",
+            description="Permanently erase a session and its vectors",
+        )
+        async def forget_session(session_id: str) -> Dict[str, Any]:
+            if not self.system:
+                await self._get_system()
+            report = await self.system.forget_session(session_id)
+            return {
+                "deleted": report.deleted,
+                "total": report.total,
+                "vectors_removed": report.vectors_removed,
+                "parents_updated": report.parents_updated,
+            }
+
+        @self.mcp.tool(
+            name="forget_user",
+            description="Permanently erase all data for a user",
+        )
+        async def forget_user(user_id: str) -> Dict[str, Any]:
+            if not self.system:
+                await self._get_system()
+            report = await self.system.forget_user(user_id)
+            return {
+                "deleted": report.deleted,
+                "total": report.total,
+                "vectors_removed": report.vectors_removed,
+                "parents_updated": report.parents_updated,
+            }
+
         # Search operations
         @self.mcp.tool(name="search_context", description="Search through conversation history")
         async def search_context(query: str, scope: str = "ALL", max_results: int = 10) -> Dict[str, Any]:
