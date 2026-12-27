@@ -89,6 +89,58 @@ class MemorgMCP:
                 logger.error(f"Error adding exchange: {e}")
                 raise
         
+        @self.mcp.tool(
+            name="create_memory_item",
+            description="Store a note, document or fact in memory",
+        )
+        async def create_memory_item(
+            content: str,
+            item_type: str = "custom",
+            parent_id: Optional[str] = None,
+            metadata: Optional[Dict[str, Any]] = None,
+            tags: Optional[List[str]] = None,
+        ) -> Dict[str, Any]:
+            if not self.system:
+                await self._get_system()
+            item = await self.system.create_memory_item(
+                content=content,
+                item_type=item_type,
+                parent_id=parent_id,
+                metadata=metadata,
+                tags=tags,
+            )
+            return {
+                "id": item.id,
+                "type": item.type.value if hasattr(item.type, "value") else str(item.type),
+                "created_at": item.created_at.isoformat(),
+            }
+
+        @self.mcp.tool(
+            name="search_memory",
+            description="Search stored memory items",
+        )
+        async def search_memory(
+            query: str,
+            item_types: Optional[List[str]] = None,
+            tags: Optional[List[str]] = None,
+            limit: int = 10,
+        ) -> List[Dict[str, Any]]:
+            if not self.system:
+                await self._get_system()
+            results = await self.system.search_memory(
+                query=query, item_types=item_types, tags=tags, limit=limit
+            )
+            return [
+                {
+                    "id": r.item.id,
+                    "type": r.item.type.value if hasattr(r.item.type, "value") else str(r.item.type),
+                    "content": r.item.content,
+                    "score": r.score,
+                    "tags": r.item.tags,
+                }
+                for r in results
+            ]
+
         # Search operations
         @self.mcp.tool(name="search_context", description="Search through conversation history")
         async def search_context(query: str, scope: str = "ALL", max_results: int = 10) -> Dict[str, Any]:
