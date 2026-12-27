@@ -527,7 +527,7 @@ class RetrievalSystem:
         context: Dict[str, Any],
         max_results: int = 10,
         page: int = 1,
-        items_per_page: int = 10
+        items_per_page: Optional[int] = None
     ) -> Dict[str, Any]:
         """
         Rank and paginate search results.
@@ -554,6 +554,8 @@ class RetrievalSystem:
             - pagination: Pagination metadata
             - metadata: Query processing metadata
         """
+        if items_per_page is None:
+            items_per_page = max_results
         logger.info(f"Ranking {len(items)} items with page={page}, items_per_page={items_per_page}")
         
         # Process items in batches
@@ -574,7 +576,7 @@ class RetrievalSystem:
         total_items = len(sorted_items)
         total_pages = math.ceil(total_items / items_per_page)
         start_idx = (page - 1) * items_per_page
-        end_idx = min(start_idx + items_per_page, total_items)
+        end_idx = min(start_idx + min(items_per_page, max_results), total_items)
         
         logger.debug(f"Pagination: page {page}/{total_pages}, items {start_idx}-{end_idx} of {total_items}")
         
