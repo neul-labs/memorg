@@ -111,6 +111,37 @@ for result in results:
 
 `SearchScope` values are `SESSION`, `CONVERSATION`, `TOPIC`, and `ALL`. The default in `MemorgSystem.search_context` is `SearchScope.ALL`. `MatchType` values returned in results are `KEYWORD`, `SEMANTIC`, `TEMPORAL`, `HYBRID`, and `IMPORTANCE`.
 
+## LangChain
+
+Install the extra with `pip install "memorg[langchain]"`. `MemorgChatMessageHistory` is a LangChain `BaseChatMessageHistory` that keeps its messages in a memorg session:
+
+```python
+from langchain_core.messages import AIMessage, HumanMessage
+from memorg.integrations.langchain import MemorgChatMessageHistory, MemorgRetriever
+
+session = await system.create_session("user123", {})
+history = MemorgChatMessageHistory(system, session.id)
+
+await history.aadd_messages([HumanMessage("I like green tea.")])
+await history.aadd_messages([AIMessage("Noted!")])  # stores one exchange
+messages = await history.aget_messages()
+await history.aclear()  # erases the session's conversations
+```
+
+- memorg stores user/assistant pairs, so a human message waits in memory until the AI reply arrives. Several waiting messages are joined with newlines. A waiting message is lost if the history object is discarded before the reply.
+- Only text is stored. System messages, tool messages and tool-call steps are skipped. An AI reply with no human text before it raises `ValueError`, as does an unknown session id. If an `aadd_messages` call fails, for example because the embedding request fails, the exchanges it completed are erased, so you can retry the whole call. A failed vector store write can still leave its exchange behind.
+- `aclear()` erases every conversation in the session, including ones created outside LangChain.
+- memorg is async-only, so use the `a...` methods; the sync `messages`, `add_messages()` and `clear()` raise `NotImplementedError`.
+
+`MemorgRetriever` returns search results as LangChain `Document`s:
+
+```python
+retriever = MemorgRetriever(system=system, session_id=session.id, k=5)
+documents = await retriever.ainvoke("favourite drink")
+```
+
+With `session_id` it searches only that session's exchanges. Without it, it uses `search_context`, which searches the whole database and returns at most 10 results, so documents can come from other users' sessions. See `examples/langchain_history.py` for a full chat loop.
+
 ## Generic Memory Items
 
 Beyond chat, Memorg supports arbitrary memory items via `HierarchicalMemoryStore` and `GenericMemoryManager`. The high-level methods on `MemorgSystem` are:

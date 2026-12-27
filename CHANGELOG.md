@@ -8,6 +8,11 @@ and this project follows the [versioning policy](#versioning) below.
 ## [Unreleased]
 
 ### Added
+- LangChain adapters in `memorg.integrations.langchain`, installed with
+  `pip install "memorg[langchain]"`: `MemorgChatMessageHistory` keeps chat
+  history in a memorg session, and `MemorgRetriever` returns search
+  results as `Document`s, from one session or the whole database. Both
+  are async-only (#22).
 - The CLI and MCP server now support Azure OpenAI and OpenAI-compatible
   endpoints with configurable model names and embedding dimensions (#25).
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded
