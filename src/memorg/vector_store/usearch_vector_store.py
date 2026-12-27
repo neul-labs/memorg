@@ -74,17 +74,38 @@ class USearchVectorStore(VectorStore):
         except EmbeddingDimensionMismatch:
             raise
         except Exception as e:
-            logger.error(f"Error initializing USearch index: {e}")
-            # Create a new index if loading fails
-            self.index = Index(
-                ndim=self.vector_dim,
-                metric='cos',
-                dtype='f32',
-                connectivity=16,
-                expansion_add=128,
-                expansion_search=64
+            logger.warning(
+                "Could not load USearch index (%s); rebuilding it from SQLite", e
             )
+            self.index = self._rebuild_from_sqlite_sync()
             self._persist_index()
+
+
+    def _rebuild_from_sqlite_sync(self) -> Index:
+        """Build a fresh index from non-deleted rows in vector_metadata."""
+        import sqlite3
+
+        index = Index(
+            ndim=self.vector_dim,
+            metric="cos",
+            dtype="f32",
+            connectivity=16,
+            expansion_add=128,
+            expansion_search=64,
+        )
+        count = 0
+        try:
+            with sqlite3.connect(self.db_path) as conn:
+                rows = conn.execute(
+                    "SELECT id, vector_data FROM vector_metadata WHERE is_deleted = FALSE"
+                ).fetchall()
+            for numeric_id, vector_bytes in rows:
+                index.add(numeric_id, np.frombuffer(vector_bytes, dtype=np.float32))
+                count += 1
+        except Exception as e:
+            logger.warning("Could not read vectors from SQLite while rebuilding: %s", e)
+        logger.warning("Rebuilt USearch index from SQLite with %d vectors", count)
+        return index
 
     def _persist_index(self):
         """Persist the current index to disk."""
@@ -226,30 +247,7 @@ class USearchVectorStore(VectorStore):
 
     async def reindex(self) -> None:
         """Reindex the USearch index by removing soft-deleted items."""
-        # Get all non-deleted vectors from SQLite
-        async with aiosqlite.connect(self.db_path) as db:
-            async with db.execute(
-                "SELECT id, vector_data FROM vector_metadata WHERE is_deleted = FALSE"
-            ) as cursor:
-                valid_entries = await cursor.fetchall()
-        
-        # Create new index
-        new_index = Index(
-            ndim=self.vector_dim,
-            metric='cos',
-            dtype='f32',
-            connectivity=16,
-            expansion_add=128,
-            expansion_search=64
-        )
-        
-        # Re-add all valid vectors
-        for numeric_id, vector_bytes in valid_entries:
-            vector_array = np.frombuffer(vector_bytes, dtype=np.float32)
-            new_index.add(numeric_id, vector_array)
-        
-        # Replace old index with new one
-        self.index = new_index
+        self.index = self._rebuild_from_sqlite_sync()
         self._persist_index()
 
     def save_index(self, path: str = None) -> None:
