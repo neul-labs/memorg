@@ -1,6 +1,9 @@
+import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
+
+logger = logging.getLogger(__name__)
 from openai import AsyncOpenAI
 from memorg.llm import LLMClient, as_llm_client
 from memorg.model_config import DEFAULT_CHAT_MODEL, DEFAULT_EMBEDDING_MODEL
@@ -77,7 +80,7 @@ class GenericMemoryManager(MemoryManager):
                 )
             except Exception as e:
                 # If embedding fails, we'll proceed without it
-                pass
+                logger.warning("Embedding generation failed; storing without embedding: %s", e)
         
         # Store the item
         await self.memory_store.store(item)

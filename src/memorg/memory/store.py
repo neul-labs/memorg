@@ -1,6 +1,9 @@
+import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 import uuid
+
+logger = logging.getLogger(__name__)
 import json
 from openai import AsyncOpenAI
 from memorg.llm import LLMClient, as_llm_client
@@ -246,7 +249,7 @@ class HierarchicalMemoryStore(MemoryStore):
                         ))
             except Exception as e:
                 # Fallback to keyword search if semantic search fails
-                pass
+                logger.warning("Semantic search failed, falling back to keyword search: %s", e)
         
         # If we don't have enough results or semantic search failed, do keyword search
         if len(results) < query.limit:
@@ -263,7 +266,8 @@ class HierarchicalMemoryStore(MemoryStore):
                                 score=0.5,  # Default score for keyword matches
                                 match_type="keyword"
                             ))
-                except:
+                except Exception as e:
+                    logger.warning("Keyword search collection query failed: %s", e)
                     continue
         
         # Sort by score and limit results
