@@ -58,7 +58,7 @@ class ContextStore:
         Returns:
             Session: The newly created session object
         """
-        logger.info(f"Creating new session for user_id={user_id}")
+        logger.debug("Creating new session")
         session = Session(
             id=str(uuid.uuid4()),
             created_at=datetime.now(timezone.utc),
@@ -296,7 +296,7 @@ class ContextStore:
         Returns:
             List[SearchResult]: List of matching results with relevance scores
         """
-        logger.info(f"Performing keyword search with query='{query}', scope={scope}")
+        logger.info("Performing keyword search, scope=%s", scope)
         # Implement keyword search based on scope
         results = []
         if scope == SearchScope.ALL:

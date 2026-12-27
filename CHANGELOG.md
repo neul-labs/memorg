@@ -41,6 +41,7 @@ and this project follows the [versioning policy](#versioning) below.
   of at import time (#3, #8).
 
 ### Fixed
+- INFO logs no longer include user ids or query text.
 - `search_context` results are ranked by relevance again: the scorer
   now reads the dicts it is given (vector-hit distance, and stored
   JSON `embedding` / `created_at` / `importance_score`) instead of

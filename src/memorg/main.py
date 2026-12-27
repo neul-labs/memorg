@@ -132,7 +132,7 @@ class MemorgSystem:
         Creates a new session for a user with specified configuration.
         A session represents a user's interaction period with the system.
         """
-        logger.info("Creating new session for user_id=%s", user_id)
+        logger.debug("Creating new session")
         try:
             session = await self.context_store.create_session(user_id, config)
             logger.info("Successfully created session with id=%s", session.id)
