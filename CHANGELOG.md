@@ -8,6 +8,7 @@ and this project follows the [versioning policy](#versioning) below.
 ## [Unreleased]
 
 ### Added
+- Added a PydanticAI memory example with user-scoped remember and recall tools, documentation, and offline integration testing (#71).
 - The CLI and MCP server now support Azure OpenAI and OpenAI-compatible
   endpoints with configurable model names and embedding dimensions (#25).
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded
