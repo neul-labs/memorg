@@ -70,6 +70,23 @@ class MemorgMCP:
                 logger.error(f"Error starting conversation: {e}")
                 raise
         
+        @self.mcp.tool(name="create_topic", description="Create a new topic in a conversation")
+        async def create_topic(conversation_id: str, title: str = "") -> Dict[str, Any]:
+            """Create a new topic in a conversation"""
+            if not self.system:
+                await self.initialize_system()
+
+            try:
+                topic = await self.system.context_store.create_topic(conversation_id, title or None)
+                return {
+                    "topic_id": topic.id,
+                    "created_at": topic.created_at.isoformat(),
+                    "title": topic.title,
+                }
+            except Exception as e:
+                logger.error(f"Error creating topic: {e}")
+                raise
+
         @self.mcp.tool(name="add_exchange", description="Add a new exchange to a topic")
         async def add_exchange(topic_id: str, user_message: str, system_message: str) -> Dict[str, Any]:
             """Add a new exchange to a topic"""
