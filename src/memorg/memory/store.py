@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 import json
 from openai import AsyncOpenAI
@@ -159,10 +159,14 @@ class HierarchicalMemoryStore(MemoryStore):
         created_at = data.get("created_at")
         if isinstance(created_at, str):
             created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-        
+        if isinstance(created_at, datetime) and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+
         updated_at = data.get("updated_at")
         if isinstance(updated_at, str):
             updated_at = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+        if isinstance(updated_at, datetime) and updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
         
         # Create MemoryItem based on collection type
         item_type = MemoryType(collection.rstrip('s')) if collection in ["sessions", "conversations", "topics", "exchanges"] else MemoryType(data.get("type", "custom"))
@@ -172,8 +176,8 @@ class HierarchicalMemoryStore(MemoryStore):
             type=item_type,
             content=data.get("content", ""),
             metadata=data.get("metadata", {}),
-            created_at=created_at or datetime.utcnow(),
-            updated_at=updated_at or datetime.utcnow(),
+            created_at=created_at or datetime.now(timezone.utc),
+            updated_at=updated_at or datetime.now(timezone.utc),
             embedding=data.get("embedding"),
             importance_score=data.get("importance_score", 0.0),
             parent_id=data.get("parent_id"),
@@ -196,7 +200,7 @@ class HierarchicalMemoryStore(MemoryStore):
                 item.metadata[key] = value
         
         # Update the stored item
-        item.updated_at = datetime.utcnow()
+        item.updated_at = datetime.now(timezone.utc)
         return await self.store(item) is not None
     
     async def delete(self, item_id: str) -> bool:

@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import uuid
 from openai import AsyncOpenAI
 from memorg.llm import LLMClient, as_llm_client
@@ -63,8 +63,8 @@ class GenericMemoryManager(MemoryManager):
             type=item_type,
             content=content,
             metadata=metadata or {},
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
             parent_id=parent_id,
             tags=tags or []
         )
