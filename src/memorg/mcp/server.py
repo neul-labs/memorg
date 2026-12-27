@@ -103,9 +103,30 @@ class MemorgMCP:
                 
                 formatted_results = []
                 for result in results:
+                    entity = result.entity
+                    if isinstance(entity, dict):
+                        text = entity.get("content")
+                        if not text and ("user_message" in entity or "system_message" in entity):
+                            user = entity.get("user_message") or {}
+                            system = entity.get("system_message") or {}
+                            text = " ".join(
+                                part
+                                for part in (
+                                    user.get("raw_content") if isinstance(user, dict) else None,
+                                    system.get("raw_content") if isinstance(system, dict) else None,
+                                )
+                                if part
+                            )
+                        if not text:
+                            text = entity.get("title") or entity.get("summary") or ""
+                        entity_id = entity.get("id")
+                    else:
+                        text = getattr(entity, "content", None) or getattr(entity, "title", None) or getattr(entity, "summary", "") or str(entity)
+                        entity_id = getattr(entity, "id", None)
                     formatted_results.append({
                         "score": result.score,
-                        "content": getattr(result.entity, 'content', getattr(result.entity, 'title', str(result.entity))),
+                        "content": text,
+                        "id": entity_id,
                         "type": result.match_type.value
                     })
                 
