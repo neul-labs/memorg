@@ -92,6 +92,7 @@ class MemorgMCP:
         # Search operations
         @self.mcp.tool(name="search_context", description="Search through conversation history")
         async def search_context(query: str, scope: str = "ALL", max_results: int = 10) -> Dict[str, Any]:
+            """Search context. Only scope="ALL" is supported today."""
             """Search through conversation history"""
             if not self.system:
                 await self.initialize_system()

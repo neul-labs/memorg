@@ -314,7 +314,9 @@ class ContextStore:
         logger.info(f"Keyword search completed with {len(results)} results")
         return results
 
-    async def search_by_semantic(self, embedding: List[float], scope: SearchScope) -> List[SearchResult]:
+    async def search_by_semantic(
+        self, embedding: List[float], scope: SearchScope, limit: int = 10
+    ) -> List[SearchResult]:
         """
         Search for content using semantic similarity.
         
@@ -330,9 +332,11 @@ class ContextStore:
             List[SearchResult]: List of semantically similar results with similarity scores
         """
         logger.info(f"Performing semantic search with scope={scope}")
+        if scope != SearchScope.ALL:
+            raise ValueError(f"scope {scope} is not supported yet; use SearchScope.ALL")
         # Implement semantic search using vector store
         results = []
-        vector_results = await self.vector_store.search_nearest(embedding, limit=10)
+        vector_results = await self.vector_store.search_nearest(embedding, limit=limit)
         logger.debug(f"Found {len(vector_results)} nearest vectors")
         
         for result in vector_results:
