@@ -280,3 +280,6 @@ except Exception as exc:
 3. **Tag memory items consistently** — lowercase, hyphenated, project-scoped.
 4. **Check `get_memory_usage` periodically** — large `vector_count` values are the first sign of growth.
 5. **Optimize before prompting** — call `optimize_context` (or `optimize_memory_context`) when feeding context to your own LLM call.
+
+
+For a complete runnable walkthrough, see [`examples/quick_tour.py`](https://github.com/neul-labs/memorg/blob/main/examples/quick_tour.py) (configuration comes from the environment).
