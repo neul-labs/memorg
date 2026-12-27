@@ -220,3 +220,6 @@ Part of the [Neul Labs](https://www.neullabs.com) agent-infrastructure toolchain
 | [mcp-pay](https://mcp-pay.neullabs.com) | Payment awareness layer for MCP (Model Context Protocol). |
 | [closegate](https://closegate.neullabs.com) | The policy chokepoint for finance AI agents. |
 | [regulus](https://regulus.neullabs.com) | The EU & UK compliance plane for Google ADK. |
+
+
+See [Data Handling and Privacy](documentation/docs/guides/data-handling.md) for what leaves the process, what is stored locally and how to erase data.

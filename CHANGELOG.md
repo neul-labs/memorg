@@ -8,6 +8,7 @@ and this project follows the [versioning policy](#versioning) below.
 ## [Unreleased]
 
 ### Added
+- Documented data handling, local storage and erasure in the docs.
 - The CLI and MCP server now support Azure OpenAI and OpenAI-compatible
   endpoints with configurable model names and embedding dimensions (#25).
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded
