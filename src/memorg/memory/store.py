@@ -203,11 +203,16 @@ class HierarchicalMemoryStore(MemoryStore):
         return await self.store(item) is not None
     
     async def delete(self, item_id: str) -> bool:
-        """Delete a memory item."""
+        """Delete a memory item and its vector/text index entry."""
         # Delete from the collection that holds the item, if any
         for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
             if await self.storage.read(collection, item_id) is not None:
                 await self.storage.delete(collection, item_id)
+                purge = getattr(self.vector_store, "purge_vectors", None)
+                if callable(purge):
+                    await purge([item_id])
+                else:
+                    await self.vector_store.delete_vector(item_id)
                 return True
         return False
     
