@@ -29,6 +29,7 @@ src/memorg/
   memory/              generic memory layer (MemoryItem, HierarchicalMemoryStore, GenericMemoryManager)
   storage/             storage adapters (SQLite)
   vector_store/        vector store adapters (USearch)
+  integrations/        optional framework adapters (LangChain, extra memorg[langchain])
   mcp/                 MCP server and its CLI (memorg-mcp)
   cli.py, cli_entry.py the memorg CLI
 tests/                 pytest suite; tests/conftest.py provides a mocked OpenAI client

@@ -32,10 +32,15 @@ numpy = "^2.2.6"
 usearch = "^2.17.7"
 python-dotenv = "^1.1.0"
 fastmcp = "^0.1.0"
+langchain-core = {version = "^1.0", optional = true}
+
+[tool.poetry.extras]
+langchain = ["langchain-core"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.0.0"
 pytest-asyncio = "^0.23.0"
+langchain-core = "^1.0"  # so the memorg.integrations.langchain tests run in CI
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.5.0"
