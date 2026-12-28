@@ -125,7 +125,6 @@ history = MemorgChatMessageHistory(system, session.id)
 await history.aadd_messages([HumanMessage("I like green tea.")])
 await history.aadd_messages([AIMessage("Noted!")])  # stores one exchange
 messages = await history.aget_messages()
-await history.aclear()  # erases the session's conversations
 ```
 
 - memorg stores user/assistant pairs, so a human message waits in memory until the AI reply arrives. Several waiting messages are joined with newlines. A waiting message is lost if the history object is discarded before the reply.
@@ -138,6 +137,7 @@ await history.aclear()  # erases the session's conversations
 ```python
 retriever = MemorgRetriever(system=system, session_id=session.id, k=5)
 documents = await retriever.ainvoke("favourite drink")
+await history.aclear()  # erases the session's conversations
 ```
 
 With `session_id` it searches only that session's exchanges. Without it, it uses `search_context`, which searches the whole database and returns at most 10 results, so documents can come from other users' sessions. See `examples/langchain_history.py` for a full chat loop.

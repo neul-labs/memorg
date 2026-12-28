@@ -38,7 +38,8 @@ async def main():
         await history.aadd_messages([AIMessage(reply)])
         print(f"Human: {question}\nAI: {reply}\n")
 
-    for document in await MemorgRetriever(system=system, k=2).ainvoke("favourite drink"):
+    retriever = MemorgRetriever(system=system, session_id=session.id, k=2)
+    for document in await retriever.ainvoke("favourite drink"):
         print(document.page_content)
 
     await history.aclear()
