@@ -8,6 +8,8 @@ and this project follows the [versioning policy](#versioning) below.
 ## [Unreleased]
 
 ### Added
+- `USearchVectorStore.add_vectors` imports a batch of precomputed vectors
+  in one SQLite transaction and saves the search index once per batch (#65).
 - The CLI and MCP server now support Azure OpenAI and OpenAI-compatible
   endpoints with configurable model names and embedding dimensions (#25).
 - Project docs: CONTRIBUTING, SECURITY, `AGENTS.md` and an expanded

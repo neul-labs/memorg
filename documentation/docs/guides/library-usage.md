@@ -179,6 +179,29 @@ optimized_items = await system.optimize_memory_context(
 
 The method retrieves each item by id, drops any missing ones, and delegates to `GenericMemoryManager.optimize_context`.
 
+## Importing precomputed vectors
+
+If you already have embeddings, use the low-level `USearchVectorStore` to
+insert or update multiple vectors in one SQLite transaction. Each tuple
+contains a string ID, a vector matching `vector_dim`, and optional metadata.
+
+```python
+from memorg.vector_store.usearch_vector_store import USearchVectorStore
+
+store = USearchVectorStore(db_path="notes.db", vector_dim=3)
+await store.add_vectors([
+    ("note-1", [1.0, 0.0, 0.0], {"text_content": "Project notes"}),
+    ("note-2", [0.0, 1.0, 0.0], None),
+])
+hits = await store.search_nearest([1.0, 0.0, 0.0], limit=1)
+```
+
+An existing ID keeps its numeric key and gets the new vector and metadata.
+Updating a soft-deleted ID makes it searchable again. For repeated IDs in
+one batch, the last tuple wins. An empty batch does nothing. For large
+imports, split the input into batches that fit in memory. The store saves
+the index once per non-empty batch.
+
 ## Manual Context Optimization
 
 `MemorgSystem.optimize_context` exposes the window optimizer directly for ad-hoc content (not necessarily backed by stored items):

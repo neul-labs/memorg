@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 import json
 import os
@@ -28,7 +29,7 @@ class USearchVectorStore(VectorStore):
 
     def _init_db(self):
         """Initialize the SQLite database with vector metadata table."""
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS vector_metadata (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,54 +97,72 @@ class USearchVectorStore(VectorStore):
 
     async def add_vector(self, string_id: str, vector: List[float], metadata: Optional[Dict[str, Any]] = None) -> None:
         """Add a vector to both SQLite and USearch."""
-        try:
-            # Convert vector to numpy array and then to bytes for SQLite storage
-            vector_array = np.array(vector, dtype=np.float32)
-            vector_bytes = vector_array.tobytes()
-            
-            async with aiosqlite.connect(self.db_path) as db:
-                # First check if the string_id already exists
+        await self.add_vectors([(string_id, vector, metadata)])
+
+    async def add_vectors(
+        self, items: list[tuple[str, list[float], dict | None]]
+    ) -> None:
+        """Upsert a batch in one transaction and save the index once.
+
+        The last value wins for repeated IDs, as with consecutive add_vector calls.
+        """
+        if not items:
+            return
+
+        # USearch needs one vector per key. Keep the same order for rows and keys.
+        batch = {key: (vector, metadata or {}) for key, vector, metadata in items}
+        vectors = np.asarray([vector for vector, _ in batch.values()], dtype=np.float32)
+        if vectors.shape != (len(batch), self.vector_dim):
+            raise ValueError(f"Expected vectors with {self.vector_dim} dimensions")
+
+        string_ids = list(batch)
+
+        def rows():
+            for key, vector in zip(string_ids, vectors):
+                _, metadata = batch[key]
+                yield key, vector.tobytes(), json.dumps(metadata), metadata.get("text_content", "")
+
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.executemany(
+                """
+                INSERT INTO vector_metadata (string_id, vector_data, metadata, text_content)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(string_id) DO UPDATE SET
+                    vector_data = excluded.vector_data,
+                    metadata = excluded.metadata,
+                    text_content = excluded.text_content,
+                    is_deleted = FALSE,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                rows(),
+            )
+
+            # executemany doesn't return row IDs. Bound the number of SQL parameters
+            # and map by string_id rather than relying on the order of SELECT results.
+            numeric_ids = {}
+            for start in range(0, len(string_ids), 500):
+                chunk = string_ids[start:start + 500]
+                placeholders = ",".join("?" * len(chunk))
                 async with db.execute(
-                    "SELECT id FROM vector_metadata WHERE string_id = ?",
-                    (string_id,)
+                    f"SELECT string_id, id FROM vector_metadata WHERE string_id IN ({placeholders})",
+                    chunk,
                 ) as cursor:
-                    existing = await cursor.fetchone()
-                    
-                if existing:
-                    # Update existing vector
-                    numeric_id = existing[0]
-                    await db.execute(
-                        """
-                        UPDATE vector_metadata 
-                        SET vector_data = ?, metadata = ?, text_content = ?, is_deleted = FALSE, updated_at = CURRENT_TIMESTAMP
-                        WHERE id = ?
-                        """,
-                        (vector_bytes, json.dumps(metadata or {}), metadata.get("text_content", "") if metadata else "", numeric_id)
-                    )
-                    # Remove the old vector from USearch index and add the new one
-                    # USearch doesn't allow duplicate keys, so we need to remove first
-                    self.index.remove(numeric_id)
-                    self.index.add(numeric_id, vector_array)
-                else:
-                    # Insert new vector
-                    cursor = await db.execute(
-                        """
-                        INSERT INTO vector_metadata 
-                        (string_id, vector_data, metadata, text_content)
-                        VALUES (?, ?, ?, ?)
-                        """,
-                        (string_id, vector_bytes, json.dumps(metadata or {}), metadata.get("text_content", "") if metadata else "")
-                    )
-                    numeric_id = cursor.lastrowid
-                    self.index.add(numeric_id, vector_array)
-                
+                    numeric_ids.update(await cursor.fetchall())
+            keys = np.array([numeric_ids[key] for key in string_ids], dtype=np.uint64)
+
+            try:
+                existing = keys[self.index.contains(keys)]
+                if existing.size:
+                    self.index.remove(existing)
+                self.index.add(keys, vectors)
                 await db.commit()
-            
-            self._persist_index()  # Save after each addition
-            logger.info(f"Added vector with string_id {string_id} (numeric_id: {numeric_id}) to store")
-        except Exception as e:
-            logger.error(f"Error adding vector: {e}")
-            raise
+            except Exception:
+                # USearch can't roll back a partial remove/add. Recover from SQLite.
+                await db.rollback()
+                await self.reindex()
+                raise
+            self._persist_index()
+        logger.info("Added or updated %d vectors", len(batch))
 
     async def search_nearest(self, vector: List[float], limit: int) -> List[Dict[str, Any]]:
         """Search for nearest vectors using USearch, filtering out deleted items."""
@@ -157,7 +176,7 @@ class USearchVectorStore(VectorStore):
             # Filter out deleted items and get metadata
             results = []
             # Use sync database access as a workaround for async issues
-            with sqlite3.connect(self.db_path) as conn:
+            with closing(sqlite3.connect(self.db_path)) as conn:
                 for match in matches:
                     # Convert numpy.uint64 to Python int for proper parameter binding
                     key_as_int = int(match.key)
