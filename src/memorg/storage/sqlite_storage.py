@@ -1,3 +1,4 @@
+from contextlib import closing
 import sqlite3
 import json
 import logging
@@ -25,7 +26,7 @@ class SQLiteStorageAdapter(StorageAdapter):
 
     def _init_db(self):
         """Initialize the SQLite database with necessary tables."""
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
             # Create main tables
             for collection in ["sessions", "conversations", "topics", "exchanges", "custom_memory"]:
                 conn.execute(f"""
