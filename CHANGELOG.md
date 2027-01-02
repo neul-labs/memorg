@@ -33,6 +33,8 @@ and this project follows the [versioning policy](#versioning) below.
 - Moved the demo `main()` entrypoint out of `memorg.main` into
   `examples/quick_tour.py`, using `memorg._runtime.make_system()` so
   `src/memorg/main.py` contains library code only (#67).
+- Existing SQLite full-text indexes are rebuilt from stored rows on the first
+  open after upgrade; source records and IDs are preserved (#53).
 - Importing `memorg` no longer configures logging, loads a `.env` file,
   or creates `memorg.log` in the working directory (#3, #8). This setup
   now happens in the entry points (`memorg`, `memorg-mcp`, and running
@@ -49,6 +51,8 @@ and this project follows the [versioning policy](#versioning) below.
   `distance` on vector hits (#45).
 - Newly stored document, entity and custom memory items with embeddings
   are now indexed for semantic search, even without shared query keywords (#46).
+- Full-text search matches message text, memory content, topic and conversation
+  titles and summaries, not internal IDs, JSON keys or embedding values (#53).
 - `search_context` results are ranked by relevance again: the scorer
   now reads the dicts it is given (vector-hit similarity, and stored
   JSON `embedding` / `created_at` / `importance_score`) instead of

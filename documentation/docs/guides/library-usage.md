@@ -22,7 +22,54 @@ async def build_system() -> MemorgSystem:
     )
 ```
 
-`SQLiteStorageAdapter` initializes four tables (`sessions`, `conversations`, `topics`, `exchanges`) plus FTS5 mirrors and update triggers on first construction. `USearchVectorStore` creates or restores `memorg.usearch` next to the SQLite file.
+The SQLite adapter stores sessions, conversations, topics, exchanges and custom memory.
+Full-text search indexes generic memory content, user and system message text for exchanges,
+and titles and summaries for topics and conversations. It does not search record IDs,
+metadata or embedding vectors. On first open after upgrading from the old index format,
+the adapter rebuilds the search indexes from the stored records in one transaction;
+allow time for this on large databases. USearch's separate vector index is unchanged.
+
+### Backing up and rolling back the search index
+
+The old adapter reads a `data` column that the new full-text index no longer has.
+Downgrading the package alone will therefore break text search.
+
+**Before upgrading**, stop all processes that write to the store and let in-flight
+writes finish. Record your installed Memorg version. While writers are stopped,
+take a SQLite backup of the actual database path (shown here for Basic Setup).
+The backup API includes committed changes still in the WAL; copying a live
+`.db` file alone can miss them.
+
+```python
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+db = Path("memorg.db").resolve(strict=True)
+snapshot = Path("memorg-before-upgrade")
+snapshot.mkdir(mode=0o700)  # use a new, private directory for each backup
+with (
+    closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as source,
+    closing(sqlite3.connect(snapshot / db.name)) as backup,
+):
+    source.backup(backup)
+```
+
+If using USearch, also copy its index into the snapshot before restarting
+writers. It sits beside the vector store's database with the final extension
+replaced by `.usearch` (here, `memorg.usearch` beside `memorg.db`). If the
+vector store uses a different SQLite database, back that database up with
+the same API too. Keep the files together so the vector IDs match their rows.
+
+**To roll back**, stop all processes using the store. Move the upgraded database,
+its SQLite sidecar files (`-wal`, `-shm` or `-journal`, if present), and any
+vector-store files aside together. Restore the matching pre-upgrade database
+and index files to their original paths, reinstall the recorded package version,
+and verify a known text search before resuming writes. Restoring a snapshot
+reverts *all* changes after it was taken, not just the index migration: later
+inserts will be absent and later updates or deletions will be undone. Keep
+the upgraded copy if you need to reconcile those changes separately.
+
 
 For a complete runnable walkthrough covering sessions, conversations, search, and generic memory items (configured via environment variables through `memorg._runtime.make_system`), see [`examples/quick_tour.py`](https://github.com/neul-labs/memorg/blob/main/examples/quick_tour.py).
 
