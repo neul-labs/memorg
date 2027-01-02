@@ -126,6 +126,63 @@ context = await system.get_item_context(topic.id, depth=3, include_siblings=True
 - `RecencyWeightedStrategy` keeps recent hypotheses near the top, while semantic search can still surface a forgotten earlier branch.
 - `optimize_context` is invoked before each LLM call to fit the chain of reasoning into the model's window.
 
+## PydanticAI
+
+PydanticAI agents can use Memorg as persistent memory through
+dependency-injected tools.
+
+Install the compatible optional dependency:
+
+```bash
+poetry run python -m pip install "pydantic-ai-slim[openai]==1.30.1"
+```
+
+Set `OPENAI_API_KEY` and optionally `PYDANTIC_AI_MODEL`
+(default: `openai:gpt-4o-mini`).
+
+```python
+from dataclasses import dataclass
+from pydantic_ai import Agent, RunContext
+from memorg.main import MemorgSystem
+
+@dataclass
+class Deps:
+    system: MemorgSystem
+    user_id: str
+
+agent = Agent(deps_type=Deps)
+
+@agent.tool
+async def remember(ctx: RunContext[Deps], text: str, tags: list[str]) -> str:
+    user_tag = f"user:{ctx.deps.user_id}"
+    safe_tags = [tag for tag in tags if not tag.startswith("user:")]
+    await ctx.deps.system.create_memory_item(
+        content=text, item_type="document",
+        tags=[user_tag, *safe_tags],
+    )
+    return "Memory saved."
+
+@agent.tool
+async def recall(ctx: RunContext[Deps], query: str) -> list[str]:
+    results = await ctx.deps.system.search_memory(
+        query=query, item_types=["document"],
+        tags=[f"user:{ctx.deps.user_id}"], limit=10,
+    )
+    return [result.entity.content for result in results]
+```
+
+Run the complete example from the repository root:
+
+```bash
+poetry run python examples/pydantic_ai_memory.py
+```
+
+The example stores a vegetarian preference in the first turn and
+retrieves it when suggesting dinner in a separate turn.
+
+User IDs should come from trusted application context. Tag-based
+filtering demonstrates memory isolation, not production authorization.
+
 ## Best Practices Across Patterns
 
 ### Organising Information
