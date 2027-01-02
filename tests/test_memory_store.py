@@ -190,3 +190,20 @@ async def test_item_matched_semantically_and_by_keyword_appears_once(store):
     results = await store.search(MemoryQuery(text="budget", scope=MemoryScope.GLOBAL))
 
     assert [(r.item.id, r.match_type, r.score) for r in results] == [("t-1", "semantic", 0.9)]
+
+
+async def test_semantic_search_ranks_nearest_first(tmp_path, mock_openai_client):
+    db_path = str(tmp_path / "memorg.db")
+    mock_openai_client.embeddings.create.return_value = SimpleNamespace(
+        data=[SimpleNamespace(embedding=[1.0, 0.0])]
+    )
+    store = HierarchicalMemoryStore(
+        SQLiteStorageAdapter(db_path), USearchVectorStore(db_path, vector_dim=2),
+        mock_openai_client,
+    )
+    await store.store(_item("far", MemoryType.DOCUMENT, "gardening", embedding=[0.0, 1.0]))
+    await store.store(_item("near", MemoryType.DOCUMENT, "budget", embedding=[1.0, 0.0]))
+
+    results = await store.search(MemoryQuery(text="finance", scope=MemoryScope.GLOBAL))
+
+    assert [result.item.id for result in results] == ["near", "far"]

@@ -6,6 +6,7 @@ class VectorStore(Protocol):
         ...
 
     async def search_nearest(self, vector: List[float], limit: int) -> List[Dict[str, Any]]:
+        """Return nearest hits first. A higher score means greater similarity."""
         ...
 
     async def delete_vector(self, id: str) -> None:

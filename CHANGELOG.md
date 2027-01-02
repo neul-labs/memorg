@@ -44,10 +44,13 @@ and this project follows the [versioning policy](#versioning) below.
   of at import time (#3, #8).
 
 ### Fixed
+- Vector search scores now represent cosine similarity, so semantic results
+  rank the closest match first. The raw distance remains available as
+  `distance` on vector hits (#45).
 - Newly stored document, entity and custom memory items with embeddings
   are now indexed for semantic search, even without shared query keywords (#46).
 - `search_context` results are ranked by relevance again: the scorer
-  now reads the dicts it is given (vector-hit distance, and stored
+  now reads the dicts it is given (vector-hit similarity, and stored
   JSON `embedding` / `created_at` / `importance_score`) instead of
   scoring every result 0.0, and `match_type` reflects the component
   that matched (#51).

@@ -236,11 +236,10 @@ class TestDictResultScoring:
             **kwargs,
         )
 
-    def test_vector_hit_dicts_score_by_distance(self):
+    def test_vector_hit_dicts_score_by_similarity(self):
         scorer = MultiFactorScorer()
-        near = {"id": "near", "content": "kangaroo", "score": 0.05, "metadata": {}}
-        far = {"id": "far", "content": "unrelated", "score": 0.9, "metadata": {}}
-        # "score" is a cosine distance: smaller is closer.
+        near = {"id": "near", "content": "kangaroo", "score": 0.95, "metadata": {}}
+        far = {"id": "far", "content": "unrelated", "score": 0.1, "metadata": {}}
         assert scorer.score(near, self._query(), {}) > scorer.score(far, self._query(), {}) > 0
 
     def test_keyword_hit_dict_scores_embedding_importance_and_time(self):
@@ -274,8 +273,8 @@ class TestDictResultScoring:
         system.context_store = Mock()
         system.context_store.vector_store.search_nearest = AsyncMock(
             return_value=[
-                {"id": "far", "text_content": "unrelated", "score": 0.9, "metadata": {}},
-                {"id": "near", "text_content": "kangaroo", "score": 0.05, "metadata": {}},
+                {"id": "far", "text_content": "unrelated", "score": 0.1, "metadata": {}},
+                {"id": "near", "text_content": "kangaroo", "score": 0.95, "metadata": {}},
             ]
         )
 

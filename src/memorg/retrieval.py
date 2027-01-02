@@ -261,7 +261,7 @@ class MultiFactorScorer(RelevanceScorer):
 
         Items may be model objects or the dicts ``search_context``
         builds: vector hits (``{"id", "content", "score", "metadata"}``,
-        where ``score`` is the USearch cosine *distance*, so a smaller
+        where ``score`` is cosine similarity, so a higher
         value is a closer match) and keyword hits (raw stored JSON,
         which may carry ``embedding``, an ISO ``created_at`` string and
         ``importance_score``).
@@ -285,10 +285,7 @@ class MultiFactorScorer(RelevanceScorer):
                         )
                     self._similarity_cache[cache_key] = semantic_score
             elif isinstance(item, Mapping):
-                distance = _as_float(item.get("score"))
-                if distance is not None:
-                    # Cosine distance: 0 is identical, 2 is opposite.
-                    semantic_score = 1.0 - distance
+                semantic_score = _as_float(item.get("score"))
             if semantic_score is not None:
                 components["semantic"] = (
                     max(0.0, min(1.0, semantic_score)) * self.semantic_weight

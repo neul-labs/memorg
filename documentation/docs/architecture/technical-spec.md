@@ -158,7 +158,7 @@ class VectorStore(Protocol):
     async def get_stats(self) -> Dict[str, int]: ...
 ```
 
-`USearchVectorStore` defaults to 1536-dimensional `f32` vectors with cosine metric, `connectivity=16`, `expansion_add=128`, `expansion_search=64`. The index is persisted to a `.usearch` file next to the SQLite database, and vector metadata is stored in a `vector_metadata` table inside the same SQLite file.
+`USearchVectorStore` defaults to 1536-dimensional `f32` vectors with cosine metric, `connectivity=16`, `expansion_add=128`, `expansion_search=64`. Each `search_nearest` hit includes the raw cosine `distance` and a similarity `score` equal to `1 - distance`. A higher score indicates a closer match. The index is persisted to a `.usearch` file next to the SQLite database, and vector metadata is stored in a `vector_metadata` table inside the same SQLite file.
 
 ### Context Manager
 

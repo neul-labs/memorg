@@ -49,3 +49,16 @@ class TestUSearchVectorStore:
     
     # Skip the other tests for now as they're failing due to USearch issues
     # These tests would need to be fixed by addressing the USearch library issues
+
+@pytest.mark.asyncio
+async def test_search_returns_similarity_and_raw_distance(tmp_path):
+    store = USearchVectorStore(str(tmp_path / "vectors.db"), vector_dim=2)
+    await store.add_vector("orthogonal", [0.0, 1.0])
+    await store.add_vector("identical", [1.0, 0.0])
+    await store.add_vector("between", [0.6, 0.8])
+
+    hits = await store.search_nearest([1.0, 0.0], 3)
+
+    assert [hit["id"] for hit in hits] == ["identical", "between", "orthogonal"]
+    assert [hit["score"] for hit in hits] == pytest.approx([1.0, 0.6, 0.0], abs=1e-6)
+    assert [hit["distance"] for hit in hits] == pytest.approx([0.0, 0.4, 1.0], abs=1e-6)
